@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medida Mahendra — Hospital OP Desk</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; margin: 0; padding: 20px; color: #0f172a; }
+    .login-card { max-width: 380px; margin: 60px auto; background: #fff; padding: 24px; border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+    .login-card label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 0.9rem; }
+    .login-card input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; }
+    .login-card button { width: 100%; margin-top: 16px; padding: 11px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    .top { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; background: #fff; padding: 18px 22px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 18px; }
+    .wallet { font-size: 1.4rem; font-weight: 800; color: #15803d; }
+    .qr-box { display: flex; align-items: center; gap: 12px; }
+    .qr-box img { width: 84px; height: 84px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .alert-banner { display: none; background: #fef2f2; border: 2px solid #ef4444; color: #991b1b; padding: 14px 18px; border-radius: 10px; font-weight: 700; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-size: 0.85rem; text-transform: uppercase; color: #475569; }
+    .problem { background: #eff6ff; padding: 6px 10px; border-radius: 6px; border-left: 3px solid #2563eb; font-size: 0.92rem; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; display: inline-block; }
+    .WAITING { background: #e2e8f0; color: #334155; }
+    .ALERT_3MIN { background: #fef3c7; color: #b45309; }
+    .CALLED { background: #dcfce7; color: #15803d; }
+    .PENALIZED { background: #fee2e2; color: #b91c1c; }
+    .COMPLETED { background: #dbeafe; color: #1d4ed8; }
+    button.call-btn { background: #16a34a; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    button.done-btn { background: #2563eb; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    button.logout-btn { background: #e2e8f0; color: #334155; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="loginView" class="login-card">
+    <div style="font-weight:800; color:#1e3a8a; font-size:0.85rem; margin-bottom:6px;">MEDIDA MAHENDRA</div>
+    <h2 style="margin:0 0 6px;">Hospital OP Desk Login</h2>
+    <p style="margin:0 0 14px; color:#64748b; font-size:0.9rem;">Default test clinic: <code>city-hospital</code> / PIN <code>1234</code></p>
+    <form id="loginForm">
+      <label for="loginSlug">Hospital Name or ID (Slug)</label>
+      <input id="loginSlug" type="text" placeholder="e.g. Dr KK's Mana clinic or city-hospital" required />
+
+      <label for="loginPin">Desk PIN</label>
+      <input id="loginPin" type="password" placeholder="1234" required />
+
+      <button type="submit">Open Live OP Desk</button>
+    </form>
+  </div>
+
+  <div id="deskView" style="display:none;">
+    <div class="top">
+      <div>
+        <h1 id="hospName" style="margin:0 0 4px;">Hospital OP Desk</h1>
+        <div>Prepaid SLA Wallet: <span class="wallet" id="walletBal">₹0.00</span></div>
+        <button class="logout-btn" onclick="logout()">Switch Hospital / Logout</button>
+      </div>
+      <div class="qr-box">
+        <img id="qrImg" alt="Hospital QR" />
+        <div style="font-size: 0.85rem;">
+          <strong>Patient Scan QR</strong><br />
+          <a id="scanLink" href="#" target="_blank">Open Patient Form</a>
+        </div>
+      </div>
+    </div>
+
+    <div id="alertBanner" class="alert-banner"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Token</th>
+          <th>Patient</th>
+          <th>Early Problem Note</th>
+          <th>Scheduled Call</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="queueBody"></tbody>
+    </table>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const urlSlug = new URLSearchParams(window.location.search).get('hospital');
+    if (urlSlug) document.getElementById('loginSlug').value = urlSlug;
+
+    let activeSlug = sessionStorage.getItem('hosp_slug') || '';
+    let activePin = sessionStorage.getItem('hosp_pin') || '';
+    if (urlSlug && activeSlug && urlSlug !== activeSlug) {
+      activeSlug = '';
+      activePin = '';
+    }
+
+    const socket = io();
+
+    function playBeep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+      } catch (e) {}
+    }
+
+    socket.on('queue_updated', () => {
+      if (activeSlug && activePin) loadDashboard();
+    });
+    socket.on('three_min_alert', (rows) => {
+      if (!activeSlug) return;
+      playBeep();
+      const banner = document.getElementById('alertBanner');
+      banner.style.display = 'block';
+      banner.textContent = `3-MINUTE ALERT: Call Token #${rows.map(r => r.token_number).join(', #')} now or ₹100 will be deducted!`;
+      loadDashboard();
+    });
+    socket.on('penalty_deducted', (rows) => {
+      if (!activeSlug) return;
+      const banner = document.getElementById('alertBanner');
+      banner.style.display = 'block';
+      banner.textContent = `₹100 SLA PENALTY DEDUCTED for missed Token #${rows.map(r => r.token_number).join(', #')}.`;
+      loadDashboard();
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const slug = document.getElementById('loginSlug').value.trim().toLowerCase();
+      const pinCode = document.getElementById('loginPin').value.trim();
+
+      const res = await fetch('/api/hospital/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, pinCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Invalid login');
+
+      activeSlug = data.hospital.slug;
+      activePin = pinCode;
+      sessionStorage.setItem('hosp_slug', activeSlug);
+      sessionStorage.setItem('hosp_pin', activePin);
+      showDesk();
+    });
+
+    function logout() {
+      activeSlug = '';
+      activePin = '';
+      sessionStorage.removeItem('hosp_slug');
+      sessionStorage.removeItem('hosp_pin');
+      document.getElementById('deskView').style.display = 'none';
+      document.getElementById('loginView').style.display = 'block';
+    }
+
+    function showDesk() {
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('deskView').style.display = 'block';
+      loadQR();
+      loadDashboard();
+    }
+
+    async function loadQR() {
+      const res = await fetch(`/api/qr/${activeSlug}`);
+      const data = await res.json();
+      document.getElementById('qrImg').src = data.qrDataUrl;
+      document.getElementById('scanLink').href = data.scanUrl;
+    }
+
+    async function loadDashboard() {
+      const res = await fetch(`/api/hospital/${activeSlug}`, {
+        headers: { 'x-hospital-pin': activePin },
+      });
+      if (res.status === 401) return logout();
+      if (!res.ok) return;
+      const { hospital, queue } = await res.json();
+      document.getElementById('hospName').textContent = hospital.name + ' — Live OP Desk';
+      document.getElementById('walletBal').textContent = `₹${Number(hospital.wallet_balance).toFixed(2)}`;
+
+      const tbody = document.getElementById('queueBody');
+      tbody.innerHTML = queue.map(item => {
+        const timeStr = new Date(item.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        let actionBtn = '—';
+        if (item.status === 'WAITING' || item.status === 'ALERT_3MIN') {
+          actionBtn = `<button class="call-btn" onclick="callPatient(${item.id})">Call Patient</button>`;
+        } else if (item.status === 'CALLED') {
+          actionBtn = `<button class="done-btn" onclick="completePatient(${item.id})">Mark Done</button>`;
+        }
+        return `
+          <tr>
+            <td><strong>#${item.token_number}</strong></td>
+            <td><strong>${item.patient_name}</strong><br><small>${item.phone}</small></td>
+            <td><div class="problem">${item.problem_note}</div></td>
+            <td>${timeStr}</td>
+            <td><span class="badge ${item.status}">${item.status}</span></td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function callPatient(id) {
+      await fetch(`/api/queue/${id}/call`, { method: 'POST' });
+      document.getElementById('alertBanner').style.display = 'none';
+      loadDashboard();
+    }
+
+    async function completePatient(id) {
+      await fetch(`/api/queue/${id}/complete`, { method: 'POST' });
+      loadDashboard();
+    }
+
+    if (activeSlug && activePin) {
+      showDesk();
+    }
+  </script>
+</body>
+</html>

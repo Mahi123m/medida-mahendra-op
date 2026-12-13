@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medida Mahendra — Admin & ₹100 SLA Ledger</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; margin: 0; padding: 24px; color: #0f172a; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #fff; padding: 18px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .big { font-size: 1.9rem; font-weight: 800; color: #2563eb; margin-top: 6px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; }
+    button { background: #2563eb; color: #fff; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    button.topup { background: #16a34a; padding: 6px 10px; font-size: 0.82rem; }
+    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); margin-bottom: 24px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+    th { background: #f1f5f9; font-size: 0.85rem; text-transform: uppercase; color: #475569; }
+    .neg { color: #dc2626; font-weight: 700; }
+    .pos { color: #16a34a; font-weight: 700; }
+    a.link { color: #2563eb; text-decoration: none; font-size: 0.88rem; margin-right: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Medida Mahendra — Admin & ₹100 SLA Ledger</h1>
+
+  <div class="cards">
+    <div class="card">
+      <div>Total SLA Penalties Collected</div>
+      <div class="big" id="totalCollected">₹0.00</div>
+    </div>
+    <div class="card">
+      <div>Missed 3-Min Call Count</div>
+      <div class="big" id="penaltyCount">0</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 24px;">
+    <h2 style="margin-top:0;">Onboard New Hospital</h2>
+    <form id="addHospitalForm" class="form-grid">
+      <div>
+        <label for="hName">Hospital Name</label>
+        <input id="hName" type="text" placeholder="e.g. Sri Sai Clinic" required />
+      </div>
+      <div>
+        <label for="hSlug">QR Slug (unique ID)</label>
+        <input id="hSlug" type="text" placeholder="e.g. sri-sai-clinic" required />
+      </div>
+      <div>
+        <label for="hPin">Desk Login PIN</label>
+        <input id="hPin" type="text" value="1234" required />
+      </div>
+      <div>
+        <label for="hBal">Initial Deposit (₹)</label>
+        <input id="hBal" type="number" value="5000" min="0" required />
+      </div>
+      <div>
+        <button type="submit" style="width:100%;">+ Add Hospital</button>
+      </div>
+    </form>
+  </div>
+
+  <h2>Hospital Wallets & Quick Links</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Hospital</th>
+        <th>Slug</th>
+        <th>Desk PIN</th>
+        <th>Wallet Balance</th>
+        <th>Links</th>
+        <th>Top Up</th>
+      </tr>
+    </thead>
+    <tbody id="hospBody"></tbody>
+  </table>
+
+  <h2>Wallet & ₹100 SLA Ledger</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Hospital</th>
+        <th>Token & Patient</th>
+        <th>Reason</th>
+        <th>Amount</th>
+      </tr>
+    </thead>
+    <tbody id="ledgerBody"></tbody>
+  </table>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    socket.on('queue_updated', loadOverview);
+
+    document.getElementById('hName').addEventListener('input', (e) => {
+      const slugInput = document.getElementById('hSlug');
+      if (!slugInput.dataset.edited) {
+        slugInput.value = e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      }
+    });
+    document.getElementById('hSlug').addEventListener('input', (e) => {
+      e.target.dataset.edited = '1';
+    });
+
+    document.getElementById('addHospitalForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/admin/hospitals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('hName').value,
+          slug: document.getElementById('hSlug').value,
+          pinCode: document.getElementById('hPin').value,
+          walletBalance: document.getElementById('hBal').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Could not add hospital');
+      e.target.reset();
+      document.getElementById('hPin').value = '1234';
+      document.getElementById('hBal').value = '5000';
+      delete document.getElementById('hSlug').dataset.edited;
+      loadOverview();
+    });
+
+    async function topupHospital(id, amount) {
+      await fetch(`/api/admin/hospitals/${id}/topup`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+      });
+      loadOverview();
+    }
+
+    async function loadOverview() {
+      const res = await fetch('/api/admin/overview');
+      const data = await res.json();
+
+      document.getElementById('totalCollected').textContent = `₹${Number(data.summary.total_collected).toFixed(2)}`;
+      document.getElementById('penaltyCount').textContent = data.summary.penalty_count;
+
+      document.getElementById('hospBody').innerHTML = data.hospitals.map(h => `
+        <tr>
+          <td><strong>${h.name}</strong></td>
+          <td><code>${h.slug}</code></td>
+          <td><code>${h.pin_code}</code></td>
+          <td><strong>₹${Number(h.wallet_balance).toFixed(2)}</strong></td>
+          <td>
+            <a class="link" href="/hospital.html?hospital=${encodeURIComponent(h.slug)}" target="_blank">Desk Login</a>
+            <a class="link" href="/scan.html?hospital=${encodeURIComponent(h.slug)}" target="_blank">Patient QR Form</a>
+          </td>
+          <td><button class="topup" onclick="topupHospital(${h.id}, 1000)">+ ₹1,000</button></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('ledgerBody').innerHTML = data.ledger.map(l => `
+        <tr>
+          <td>${new Date(l.created_at).toLocaleString()}</td>
+          <td>${l.hospital_name}</td>
+          <td>${l.token_number ? `#${l.token_number} ${l.patient_name || ''}` : '—'}</td>
+          <td>${l.reason}</td>
+          <td class="${Number(l.amount) < 0 ? 'neg' : 'pos'}">₹${Number(l.amount).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>

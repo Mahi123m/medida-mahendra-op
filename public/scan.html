@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medida Mahendra — OP Patient Check-In</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f4f7fb; margin: 0; padding: 16px; color: #1e293b; }
+    .brand { text-align: center; font-weight: 800; color: #1e3a8a; font-size: 0.9rem; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .card { max-width: 440px; margin: 20px auto; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 6px 20px rgba(0,0,0,0.08); }
+    h1 { font-size: 1.35rem; margin: 0 0 6px; color: #0f172a; }
+    p.sub { margin: 0 0 18px; color: #64748b; font-size: 0.92rem; }
+    label { display: block; font-weight: 600; margin: 12px 0 6px; font-size: 0.9rem; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 1rem; font-family: inherit; }
+    textarea { min-height: 90px; resize: vertical; }
+    button { width: 100%; margin-top: 18px; padding: 12px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .ticket { display: none; text-align: center; }
+    .token { font-size: 3rem; font-weight: 800; color: #2563eb; margin: 8px 0; }
+    .badge { display: inline-block; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin: 8px 0; }
+    .WAITING { background: #e2e8f0; color: #334155; }
+    .ALERT_3MIN { background: #fef3c7; color: #b45309; }
+    .CALLED { background: #dcfce7; color: #15803d; }
+    .PENALIZED { background: #fee2e2; color: #b91c1c; }
+    .COMPLETED { background: #dbeafe; color: #1d4ed8; }
+    .note-box { background: #f8fafc; border-left: 4px solid #2563eb; padding: 10px 12px; text-align: left; border-radius: 6px; margin-top: 14px; font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+  <div class="card" id="formCard">
+    <div class="brand">MEDIDA MAHENDRA • OP ALERT</div>
+    <h1 id="hospTitle">OP Patient Check-In</h1>
+    <p class="sub">Write your health problem clearly now so the doctor sees it even after a long wait.</p>
+
+    <form id="checkinForm">
+      <label for="patientName">Patient Name</label>
+      <input id="patientName" type="text" placeholder="e.g. Lakshmi Devi" required />
+
+      <label for="phone">Phone Number</label>
+      <input id="phone" type="tel" placeholder="e.g. 9876543210" required />
+
+      <label for="problemNote">What is your problem / symptoms?</label>
+      <textarea id="problemNote" placeholder="e.g. Fever since 2 days, throat pain at night, mild dizziness..." required></textarea>
+
+      <label for="delayMinutes">Expected Turn Time (for testing)</label>
+      <select id="delayMinutes">
+        <option value="4" selected>4 minutes from now (triggers 3-min alert in 1 min)</option>
+        <option value="2">2 minutes from now (triggers 3-min alert immediately)</option>
+        <option value="10">10 minutes from now</option>
+        <option value="15">15 minutes from now</option>
+      </select>
+
+      <button type="submit">Get OP Token</button>
+    </form>
+  </div>
+
+  <div class="card ticket" id="ticketCard">
+    <h1 id="ticketHosp">City Care Hospital</h1>
+    <p class="sub">Your OP Token</p>
+    <div class="token" id="tokenNum">#1</div>
+    <div id="statusBadge" class="badge WAITING">WAITING</div>
+    <p id="schedTime" style="font-weight: 600;"></p>
+    <div class="note-box">
+      <strong>Your Recorded Problem:</strong>
+      <div id="savedNote" style="margin-top: 4px;"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const hospitalSlug = params.get('hospital') || 'city-hospital';
+    let currentTicketId = null;
+
+    const socket = io();
+    socket.on('queue_updated', () => {
+      if (currentTicketId) refreshTicket();
+    });
+
+    async function refreshTicket() {
+      const res = await fetch(`/api/ticket/${currentTicketId}`);
+      if (!res.ok) return;
+      const t = await res.json();
+      const badge = document.getElementById('statusBadge');
+      badge.className = `badge ${t.status}`;
+      badge.textContent =
+        t.status === 'ALERT_3MIN' ? 'GET READY — 3 MIN LEFT' :
+        t.status === 'CALLED' ? 'DOCTOR CALLED YOU NOW' :
+        t.status === 'PENALIZED' ? 'DELAYED (HOSPITAL SLA PENALTY)' : t.status;
+    }
+
+    document.getElementById('checkinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hospitalSlug,
+          patientName: document.getElementById('patientName').value,
+          phone: document.getElementById('phone').value,
+          problemNote: document.getElementById('problemNote').value,
+          delayMinutes: document.getElementById('delayMinutes').value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || 'Failed to check in');
+
+      currentTicketId = data.ticket.id;
+      document.getElementById('formCard').style.display = 'none';
+      document.getElementById('ticketCard').style.display = 'block';
+      document.getElementById('ticketHosp').textContent = data.hospitalName;
+      document.getElementById('tokenNum').textContent = `#${data.ticket.token_number}`;
+      document.getElementById('savedNote').textContent = data.ticket.problem_note;
+      document.getElementById('schedTime').textContent =
+        'Scheduled Call Time: ' + new Date(data.ticket.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    });
+  </script>
+</body>
+</html>

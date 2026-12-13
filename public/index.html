@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medida Mahendra — Smart Hospital OP Queue</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; margin: 0; padding: 24px; color: #0f172a; }
+    .wrap { max-width: 860px; margin: 40px auto; }
+    .hero { background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; padding: 32px; border-radius: 16px; box-shadow: 0 10px 25px rgba(37,99,235,0.2); margin-bottom: 24px; }
+    .hero h1 { margin: 0 0 8px; font-size: 2rem; }
+    .hero p { margin: 0; opacity: 0.92; font-size: 1.05rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    .card { background: #fff; padding: 22px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); display: flex; flex-direction: column; justify-content: space-between; }
+    .card h2 { margin: 0 0 8px; font-size: 1.2rem; color: #0f172a; }
+    .card p { margin: 0 0 16px; color: #475569; font-size: 0.94rem; line-height: 1.45; }
+    a.btn { display: inline-block; text-align: center; background: #2563eb; color: #fff; text-decoration: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
+    a.btn.green { background: #16a34a; }
+    a.btn.dark { background: #0f172a; }
+    footer { text-align: center; margin-top: 28px; color: #64748b; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <h1>Medida Mahendra</h1>
+      <p>Smart Hospital OP Queue & Early Symptom Alert System — zero forgotten symptoms, 3-minute pre-call alerts, and ₹100 SLA accountability.</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div>
+          <h2>Patient QR Check-In</h2>
+          <p>Patients scan the hospital QR code, record their health problem early before waiting, and track their live OP token.</p>
+        </div>
+        <a class="btn" href="/scan.html?hospital=city-hospital">Open Patient Check-In</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>Hospital OP Desk</h2>
+          <p>Reception and doctors see every patient's problem note early, receive 3-minute call alerts, and manage the live queue.</p>
+        </div>
+        <a class="btn green" href="/hospital.html">Hospital Desk Login</a>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>Medida Mahendra Admin</h2>
+          <p>Onboard new hospitals, manage prepaid SLA wallets, and track ₹100 deductions in real time.</p>
+        </div>
+        <a class="btn dark" href="/admin.html">Open Admin Ledger</a>
+      </div>
+    </div>
+
+    <footer>Built by Medida Mahendra</footer>
+  </div>
+</body>
+</html>
